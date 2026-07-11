@@ -112,15 +112,19 @@ def _get_diagnosis_details(class_name: str) -> dict:
     }
 
 
-def predict_leaf_disease(file_bytes: bytes) -> dict:
+def _predict_leaf_disease_impl(file_bytes: bytes) -> dict:
     """
     Transforms bytes into a PIL image, executes inference using MobileNetV2,
     and returns prediction metrics paired with diagnosis guidance.
     """
     start_time = time.time()
     try:
+        # Dynamically allocate model to CUDA if GPU is available (ZeroGPU context)
+        device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+        _model.to(device)
+
         image = Image.open(io.BytesIO(file_bytes)).convert("RGB")
-        input_tensor = cast(torch.Tensor, _transform(image)).unsqueeze(0).to(_device)
+        input_tensor = cast(torch.Tensor, _transform(image)).unsqueeze(0).to(device)
 
         with torch.no_grad():
             preds      = _model(input_tensor)
@@ -144,3 +148,19 @@ def predict_leaf_disease(file_bytes: bytes) -> dict:
         }
     except Exception as e:
         raise ValueError(f"Inference processing failed: {str(e)}")
+
+
+try:
+    import spaces  # type: ignore
+    _has_spaces = True
+except ImportError:
+    spaces = None  # type: ignore
+    _has_spaces = False
+
+if _has_spaces and spaces is not None:
+    @spaces.GPU
+    def predict_leaf_disease(file_bytes: bytes) -> dict:
+        return _predict_leaf_disease_impl(file_bytes)
+else:
+    def predict_leaf_disease(file_bytes: bytes) -> dict:
+        return _predict_leaf_disease_impl(file_bytes)
