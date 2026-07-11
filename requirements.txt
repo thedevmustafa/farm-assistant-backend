@@ -12,3 +12,4 @@ torchvision
 Pillow>=10.0.0
 jinja2>=3.1.0
 gradio
+huggingface_hub<1.0.0
