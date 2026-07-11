@@ -1,12 +1,9 @@
 ---
 title: Farm Assistant Api
-emoji: 🏆
-colorFrom: indigo
-colorTo: indigo
-sdk: gradio
-sdk_version: 6.20.0
-python_version: '3.12'
-app_file: app.py
+emoji: 🌾
+colorFrom: green
+colorTo: green
+sdk: docker
 pinned: false
 ---
 

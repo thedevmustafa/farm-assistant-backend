@@ -1,0 +1,32 @@
+# Only the app/ package and root config files are needed for the build.
+# Never include virtual environments
+venv/
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+
+# Git
+.git/
+.gitignore
+.gitattributes
+
+# Editor metadata
+.idea/
+.vscode/
+*.swp
+
+# Test files
+test_*.py
+*_test.py
+
+# Docs
+*.md
+README*
+
+# Environment files (injected at runtime, not baked into image)
+.env
+.env.*
+!.env.example

@@ -1,0 +1,10 @@
+{
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.12",
+  "pythonPlatform": "Linux",
+  "pythonPath": ".venv/bin/python3.12",
+  "include": ["app"],
+  "exclude": ["**/__pycache__", "**/.venv"],
+  "reportMissingModuleSource": "none"
+}

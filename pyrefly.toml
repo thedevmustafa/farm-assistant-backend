@@ -1,0 +1,7 @@
+# pyrefly.toml
+# Tells pyrefly to use the project's virtual environment (Python 3.12)
+# instead of the system Python, fixing all "Cannot find module" false positives.
+
+python_interpreter = ".venv/bin/python3.12"
+project_includes = ["app"]
+project_excludes = [".venv", "**/__pycache__"]

@@ -1,0 +1,608 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{{ title }} — API Gateway</title>
+  <!-- Google Fonts Outfit & Material Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0&display=swap" rel="stylesheet">
+  <!-- Stylesheet -->
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+  <div class="app-container">
+    
+    <header class="app-header">
+      <div class="logo-area">
+        <span class="material-symbols-outlined logo-icon">eco</span>
+        <div class="brand">
+          <h1>{{ title }}</h1>
+          <p>Unified API Gateway</p>
+        </div>
+      </div>
+      
+      <div class="header-actions">
+        <div class="status-indicator">
+          <span class="pulse-dot"></span>
+          <span class="status-text">Gateway Online</span>
+        </div>
+      </div>
+    </header>
+
+    <main class="playground-grid">
+      
+      <!-- Left Panel: API Explorer / Request Builder -->
+      <section class="panel panel-explorer">
+        <div class="panel-header">
+          <span class="material-symbols-outlined panel-icon">terminal</span>
+          <h2>API Explorer</h2>
+        </div>
+        
+        <div class="panel-body">
+          
+          <!-- Authentication Token Input -->
+          <div class="input-group auth-group">
+            <label for="api-key">X-API-Key Header</label>
+            <div class="auth-input-wrapper">
+              <span class="material-symbols-outlined input-icon">key</span>
+              <input type="password" id="api-key" placeholder="Enter API Access Key" autocomplete="off" oninput="updateCurlCommand()">
+              <button class="toggle-visibility-btn" type="button" onclick="toggleKeyVisibility()">
+                <span class="material-symbols-outlined" id="key-visibility-icon">visibility</span>
+              </button>
+            </div>
+            <p class="input-hint">Requests are authenticated via HTTP headers.</p>
+          </div>
+
+          <!-- Service Endpoint Tabs -->
+          <div class="tabs-container">
+            <label>Select Endpoint</label>
+            <div class="endpoint-tabs" role="tablist">
+              <button class="tab-btn active" onclick="switchEndpoint('daily-ops')" id="tab-daily-ops" role="tab">
+                Daily Ops
+              </button>
+              <button class="tab-btn" onclick="switchEndpoint('plant-advice')" id="tab-plant-advice" role="tab">
+                Plant Advice
+              </button>
+              <button class="tab-btn" onclick="switchEndpoint('plant-planner')" id="tab-plant-planner" role="tab">
+                Plant Planner
+              </button>
+              <button class="tab-btn" onclick="switchEndpoint('plant-pathology')" id="tab-plant-pathology" role="tab">
+                Pathology
+              </button>
+            </div>
+          </div>
+
+          <!-- Form Area -->
+          <div class="forms-wrapper">
+            
+            <!-- Daily Ops Form -->
+            <form id="form-daily-ops" class="endpoint-form active" onsubmit="event.preventDefault();">
+              <div class="form-row">
+                <div class="input-field">
+                  <label for="daily-ops-lat">Latitude</label>
+                  <input type="number" step="any" id="daily-ops-lat" value="36.62" oninput="updateCurlCommand()">
+                </div>
+                <div class="input-field">
+                  <label for="daily-ops-lon">Longitude</label>
+                  <input type="number" step="any" id="daily-ops-lon" value="-121.55" oninput="updateCurlCommand()">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="input-field">
+                  <label for="daily-ops-crop">Crop Name</label>
+                  <input type="text" id="daily-ops-crop" value="Tomato" oninput="updateCurlCommand()">
+                </div>
+                <div class="input-field">
+                  <label for="daily-ops-stage">Crop Growth Stage</label>
+                  <input type="text" id="daily-ops-stage" value="Vegetative Growth" oninput="updateCurlCommand()">
+                </div>
+              </div>
+              
+              <!-- Previous Operations Logs (Farm History) -->
+              <div class="logs-section" style="margin-top: 1rem; border-top: 1px solid var(--border-color); padding-top: 1rem;">
+                <label style="margin-bottom: 0.5rem; display: block; font-size: 0.8rem; font-weight: 600; color: var(--text-sub); text-transform: uppercase; letter-spacing: 0.05em;">Previous Operations Logs</label>
+                <div id="daily-ops-logs-container" style="display: flex; flex-direction: column; gap: 0.5rem;">
+                  <!-- Dynamic log entries will be appended here -->
+                </div>
+                <button type="button" class="add-log-btn" onclick="addLogField()">
+                  <span class="material-symbols-outlined" style="font-size: 1.1rem;">add_circle</span> Add Completed Task
+                </button>
+              </div>
+            </form>
+
+            <!-- Plant Advice Form -->
+            <form id="form-plant-advice" class="endpoint-form" onsubmit="event.preventDefault();">
+              <div class="form-row">
+                <div class="input-field">
+                  <label for="plant-advice-lat">Latitude</label>
+                  <input type="number" step="any" id="plant-advice-lat" value="36.62" oninput="updateCurlCommand()">
+                </div>
+                <div class="input-field">
+                  <label for="plant-advice-lon">Longitude</label>
+                  <input type="number" step="any" id="plant-advice-lon" value="-121.55" oninput="updateCurlCommand()">
+                </div>
+              </div>
+              <p style="font-size: 0.8rem; color: var(--text-sub); margin-top: 0.8rem; line-height: 1.4; display: flex; gap: 0.4rem; align-items: flex-start;">
+                <span class="material-symbols-outlined" style="font-size: 1.1rem; color: var(--accent-green);">info</span>
+                <span>Soil parameters (pH, texture) and rainfall metrics are fetched automatically from internal APIs based on these coordinates.</span>
+              </p>
+            </form>
+
+            <!-- Plant Planner Form -->
+            <form id="form-plant-planner" class="endpoint-form" onsubmit="event.preventDefault();">
+              <div class="form-row">
+                <div class="input-field">
+                  <label for="plant-planner-crop-id">EcoCrop ID</label>
+                  <input type="number" id="plant-planner-crop-id" value="1379" oninput="updateCurlCommand()">
+                </div>
+                <div class="input-field">
+                  <label for="plant-planner-start-date">Planting Date</label>
+                  <input type="date" id="plant-planner-start-date" onchange="updateCurlCommand()">
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="input-field">
+                  <label for="plant-planner-lat">Latitude</label>
+                  <input type="number" step="any" id="plant-planner-lat" value="36.62" oninput="updateCurlCommand()">
+                </div>
+                <div class="input-field">
+                  <label for="plant-planner-lon">Longitude</label>
+                  <input type="number" step="any" id="plant-planner-lon" value="-121.55" oninput="updateCurlCommand()">
+                </div>
+              </div>
+            </form>
+
+            <!-- Plant Pathology Form -->
+            <form id="form-plant-pathology" class="endpoint-form" onsubmit="event.preventDefault();">
+              <div class="file-upload-zone" onclick="document.getElementById('pathology-file').click()">
+                <span class="material-symbols-outlined upload-icon">cloud_upload</span>
+                <p class="upload-title">Click to upload leaf image</p>
+                <p class="upload-subtitle">Supports JPG, PNG (Max 5MB)</p>
+                <input type="file" id="pathology-file" accept="image/*" style="display: none;" onchange="handleFileSelected(event)">
+              </div>
+              <div id="file-preview-container" class="file-preview-container" style="display: none;">
+                <img id="file-preview-image" src="" alt="Selected leaf preview">
+                <div class="file-info">
+                  <span id="file-info-name">filename.jpg</span>
+                  <button type="button" class="remove-file-btn" onclick="clearSelectedFile(event)">
+                    <span class="material-symbols-outlined">close</span>
+                  </button>
+                </div>
+              </div>
+            </form>
+
+          </div>
+
+          <button type="button" class="send-btn" onclick="sendApiRequest()" id="send-btn">
+            <span>Send Request</span>
+            <span class="material-symbols-outlined button-arrow">play_arrow</span>
+          </button>
+
+        </div>
+      </section>
+
+      <!-- Right Panel: Live Inspector -->
+      <section class="panel panel-inspector">
+        <div class="panel-header" style="justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <div style="display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
+            <span class="material-symbols-outlined panel-icon">code</span>
+            <h2>Console & cURL</h2>
+            <div class="inspector-meta" id="inspector-meta" style="display: none; align-items: center; gap: 0.4rem; margin-left: 0.5rem;">
+              <span class="status-badge" id="response-status">200 OK</span>
+              <span class="time-badge" id="response-time">45ms</span>
+            </div>
+          </div>
+          <div class="inspector-tabs" style="display: flex; gap: 0.25rem; background: var(--bg-darkest); padding: 0.2rem; border-radius: 8px; border: 1px solid var(--border-color);">
+            <button class="tab-btn small active" onclick="switchConsoleTab('response')" id="console-tab-response" style="cursor: pointer; font-family: inherit;">Response Console</button>
+            <button class="tab-btn small" onclick="switchConsoleTab('curl')" id="console-tab-curl" style="cursor: pointer; font-family: inherit;">cURL Command</button>
+          </div>
+        </div>
+
+        <div class="panel-body console-body">
+          <div id="console-response-content">
+            <div class="console-placeholder" id="console-placeholder">
+              <span class="material-symbols-outlined placeholder-icon">sensors</span>
+              <h3>Console Idle</h3>
+              <p>Select an endpoint, specify your inputs, and click "Send Request" to inspect live response payloads.</p>
+            </div>
+
+            <div class="console-output-wrapper" id="console-output-wrapper" style="display: none;">
+              <div class="console-section">
+                <div class="section-header">Request Info</div>
+                <pre><code id="request-info-code">POST /daily-ops/api/v1/daily-plan</code></pre>
+              </div>
+              
+              <div class="console-section">
+                <div class="section-header">JSON Response</div>
+                <pre><code id="response-json-code">{}</code></pre>
+              </div>
+            </div>
+          </div>
+
+          <div id="console-curl-content" style="display: none;">
+            <div class="console-section">
+              <div class="section-header" style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem;">
+                <span>Terminal cURL Command</span>
+                <button type="button" class="btn-copy" onclick="copyCurlCommand()">
+                  <span class="material-symbols-outlined" style="font-size: 0.9rem;">content_copy</span> Copy
+                </button>
+              </div>
+              <pre style="max-height: 400px;"><code id="curl-command-code" style="white-space: pre-wrap; word-break: break-all; color: var(--accent-green);">curl ...</code></pre>
+            </div>
+          </div>
+        </div>
+      </section>
+
+    </main>
+
+    <footer class="app-footer">
+      <p>&copy; 2026 {{ title }}. Open-source under MIT License.</p>
+      <div class="footer-links">
+        <a href="/health" target="_blank">Health Status</a>
+      </div>
+    </footer>
+
+  </div>
+
+  <script>
+    // State Tracking
+    let activeService = 'daily-ops';
+    let activeConsoleTab = 'response';
+    
+    // Set default date in planner to today
+    document.getElementById('plant-planner-start-date').value = new Date().toISOString().split('T')[0];
+
+    // Load saved API Key from localStorage if exists
+    const storedKey = localStorage.getItem('farming_gateway_key');
+    if (storedKey) {
+      document.getElementById('api-key').value = storedKey;
+    }
+
+    // Initialize with default historical logs on page load
+    window.onload = function() {
+      addLogField('Irrigation', 5);
+      addLogField('Fertilization', 15);
+      updateCurlCommand();
+    };
+
+    // Toggle password visibility
+    function toggleKeyVisibility() {
+      const input = document.getElementById('api-key');
+      const icon = document.getElementById('key-visibility-icon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.innerText = 'visibility_off';
+      } else {
+        input.type = 'password';
+        icon.innerText = 'visibility';
+      }
+    }
+
+    // Dynamic History Logs for Daily Ops
+    function addLogField(taskType = 'Irrigation', daysAgo = 3) {
+      const container = document.getElementById('daily-ops-logs-container');
+      const row = document.createElement('div');
+      row.className = 'log-row';
+      
+      const calculatedDate = new Date();
+      calculatedDate.setDate(calculatedDate.getDate() - daysAgo);
+      const dateString = calculatedDate.toISOString().split('T')[0];
+
+      row.innerHTML = `
+        <select class="log-task-type" onchange="updateCurlCommand()">
+          <option value="Irrigation" ${taskType === 'Irrigation' ? 'selected' : ''}>Irrigation</option>
+          <option value="Fertilization" ${taskType === 'Fertilization' ? 'selected' : ''}>Fertilization</option>
+          <option value="Canopy Management" ${taskType === 'Canopy Management' ? 'selected' : ''}>Canopy Management</option>
+          <option value="Inspection" ${taskType === 'Inspection' ? 'selected' : ''}>Inspection</option>
+          <option value="Pest & Disease Control" ${taskType === 'Pest & Disease Control' ? 'selected' : ''}>Pest & Disease Control</option>
+          <option value="Soil Health" ${taskType === 'Soil Health' ? 'selected' : ''}>Soil Health</option>
+          <option value="Harvesting" ${taskType === 'Harvesting' ? 'selected' : ''}>Harvesting</option>
+          <option value="General Maintenance" ${taskType === 'General Maintenance' ? 'selected' : ''}>General Maintenance</option>
+        </select>
+        <input type="date" class="log-date" value="${dateString}" onchange="updateCurlCommand()">
+        <button type="button" onclick="removeLogField(this)" style="background: transparent; border: none; color: var(--accent-red); cursor: pointer; display: flex; align-items: center; justify-content: center; padding: 0.25rem;">
+          <span class="material-symbols-outlined" style="font-size: 1.2rem;">delete</span>
+        </button>
+      `;
+      container.appendChild(row);
+      updateCurlCommand();
+    }
+
+    function removeLogField(button) {
+      button.closest('.log-row').remove();
+      updateCurlCommand();
+    }
+
+    // cURL Command Generator Tab Switches
+    function switchConsoleTab(tabId) {
+      activeConsoleTab = tabId;
+      document.querySelectorAll('.inspector-tabs .tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById(`console-tab-${tabId}`).classList.add('active');
+      
+      if (tabId === 'response') {
+        document.getElementById('console-response-content').style.display = 'block';
+        document.getElementById('console-curl-content').style.display = 'none';
+      } else {
+        document.getElementById('console-response-content').style.display = 'none';
+        document.getElementById('console-curl-content').style.display = 'block';
+        updateCurlCommand();
+      }
+    }
+
+    function copyCurlCommand() {
+      const curlText = document.getElementById('curl-command-code').innerText;
+      navigator.clipboard.writeText(curlText).then(() => {
+        const copyBtn = document.querySelector('.btn-copy');
+        const originalText = copyBtn.innerHTML;
+        copyBtn.innerHTML = '<span class="material-symbols-outlined" style="font-size: 0.9rem;">check</span> Copied!';
+        copyBtn.style.borderColor = 'var(--accent-green)';
+        copyBtn.style.color = 'var(--accent-green)';
+        setTimeout(() => {
+          copyBtn.innerHTML = originalText;
+          copyBtn.style.borderColor = '';
+          copyBtn.style.color = '';
+        }, 2000);
+      }).catch(err => {
+        alert('Failed to copy to clipboard: ' + err);
+      });
+    }
+
+    function updateCurlCommand() {
+      const apiKey = document.getElementById('api-key').value.trim() || 'YOUR_API_KEY';
+      const origin = window.location.origin === 'null' || !window.location.origin ? 'http://localhost:8000' : window.location.origin;
+      let curlStr = '';
+
+      if (activeService === 'daily-ops') {
+        const logRows = document.querySelectorAll('.log-row');
+        const raw_db_logs = [];
+        logRows.forEach(row => {
+          const task_type = row.querySelector('.log-task-type').value;
+          const date = row.querySelector('.log-date').value;
+          if (task_type && date) {
+            raw_db_logs.push({ task_type, date });
+          }
+        });
+
+        const payload = {
+          lat: parseFloat(document.getElementById('daily-ops-lat').value) || 0,
+          lon: parseFloat(document.getElementById('daily-ops-lon').value) || 0,
+          crop_state: {
+            name: document.getElementById('daily-ops-crop').value,
+            stage: document.getElementById('daily-ops-stage').value
+          },
+          raw_db_logs: raw_db_logs
+        };
+
+        curlStr = `curl -X POST "${origin}/daily-ops/api/v1/daily-plan" \\\n` +
+                  `  -H "X-API-Key: ${apiKey}" \\\n` +
+                  `  -H "Content-Type: application/json" \\\n` +
+                  `  -d '${JSON.stringify(payload, null, 2).replace(/'/g, "'\\''")}'`;
+
+      } else if (activeService === 'plant-advice') {
+        const payload = {
+          lat: parseFloat(document.getElementById('plant-advice-lat').value) || 0,
+          lon: parseFloat(document.getElementById('plant-advice-lon').value) || 0
+        };
+
+        curlStr = `curl -X POST "${origin}/plant-advice/api/v1/recommend" \\\n` +
+                  `  -H "X-API-Key: ${apiKey}" \\\n` +
+                  `  -H "Content-Type: application/json" \\\n` +
+                  `  -d '${JSON.stringify(payload, null, 2).replace(/'/g, "'\\''")}'`;
+
+      } else if (activeService === 'plant-planner') {
+        const payload = {
+          crop_id: parseInt(document.getElementById('plant-planner-crop-id').value) || 0,
+          start_date_str: document.getElementById('plant-planner-start-date').value,
+          lat: parseFloat(document.getElementById('plant-planner-lat').value) || 0,
+          lon: parseFloat(document.getElementById('plant-planner-lon').value) || 0
+        };
+
+        curlStr = `curl -X POST "${origin}/plant-planner/api/v1/generate_calendar" \\\n` +
+                  `  -H "X-API-Key: ${apiKey}" \\\n` +
+                  `  -H "Content-Type: application/json" \\\n` +
+                  `  -d '${JSON.stringify(payload, null, 2).replace(/'/g, "'\\''")}'`;
+
+      } else if (activeService === 'plant-pathology') {
+        curlStr = `curl -X POST "${origin}/plant-pathology/v1/predict" \\\n` +
+                  `  -H "X-API-Key: ${apiKey}" \\\n` +
+                  `  -F "file=@/path/to/your/leaf_image.jpg"`;
+      }
+
+      document.getElementById('curl-command-code').innerText = curlStr;
+    }
+
+    // Tab Switching Logic
+    function switchEndpoint(serviceId) {
+      activeService = serviceId;
+      
+      // Update Tab Classes
+      document.querySelectorAll('.endpoint-tabs .tab-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById(`tab-${serviceId}`).classList.add('active');
+
+      // Update Form Visibility
+      document.querySelectorAll('.endpoint-form').forEach(form => form.classList.remove('active'));
+      document.getElementById(`form-${serviceId}`).classList.add('active');
+
+      // Reset response output & placeholder if response tab is active
+      document.getElementById('console-placeholder').style.display = 'flex';
+      document.getElementById('console-output-wrapper').style.display = 'none';
+      document.getElementById('inspector-meta').style.display = 'none';
+
+      // Update curl code
+      updateCurlCommand();
+    }
+
+    // Pathology File Selector
+    function handleFileSelected(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      const previewZone = document.querySelector('.file-upload-zone');
+      const previewContainer = document.getElementById('file-preview-container');
+      const previewImg = document.getElementById('file-preview-image');
+      const filenameSpan = document.getElementById('file-info-name');
+
+      filenameSpan.innerText = file.name;
+      
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        previewImg.src = e.target.result;
+        previewZone.style.display = 'none';
+        previewContainer.style.display = 'flex';
+        updateCurlCommand();
+      }
+      reader.readAsDataURL(file);
+    }
+
+    function clearSelectedFile(event) {
+      event.stopPropagation();
+      document.getElementById('pathology-file').value = '';
+      document.querySelector('.file-upload-zone').style.display = 'flex';
+      document.getElementById('file-preview-container').style.display = 'none';
+      updateCurlCommand();
+    }
+
+    // API Request dispatcher
+    async function sendApiRequest() {
+      const apiKey = document.getElementById('api-key').value.trim();
+      
+      // Save Key
+      if (apiKey) {
+        localStorage.setItem('farming_gateway_key', apiKey);
+      } else {
+        localStorage.removeItem('farming_gateway_key');
+      }
+
+      const button = document.getElementById('send-btn');
+      const placeholder = document.getElementById('console-placeholder');
+      const consoleOutput = document.getElementById('console-output-wrapper');
+      const meta = document.getElementById('inspector-meta');
+      const reqCode = document.getElementById('request-info-code');
+      const resCode = document.getElementById('response-json-code');
+      const statusBadge = document.getElementById('response-status');
+      const timeBadge = document.getElementById('response-time');
+
+      button.classList.add('loading');
+      button.disabled = true;
+
+      // Force Response tab to show results
+      switchConsoleTab('response');
+
+      let url = '';
+      let options = {
+        method: 'POST',
+        headers: {}
+      };
+
+      if (apiKey) {
+        options.headers['X-API-Key'] = apiKey;
+      }
+
+      let requestBodyText = '';
+
+      try {
+        if (activeService === 'daily-ops') {
+          url = '/daily-ops/api/v1/daily-plan';
+          options.headers['Content-Type'] = 'application/json';
+          
+          const logRows = document.querySelectorAll('.log-row');
+          const raw_db_logs = [];
+          logRows.forEach(row => {
+            const task_type = row.querySelector('.log-task-type').value;
+            const date = row.querySelector('.log-date').value;
+            if (task_type && date) {
+              raw_db_logs.push({ task_type, date });
+            }
+          });
+
+          const payload = {
+            lat: parseFloat(document.getElementById('daily-ops-lat').value) || 0,
+            lon: parseFloat(document.getElementById('daily-ops-lon').value) || 0,
+            crop_state: {
+              name: document.getElementById('daily-ops-crop').value,
+              stage: document.getElementById('daily-ops-stage').value
+            },
+            raw_db_logs: raw_db_logs
+          };
+          options.body = JSON.stringify(payload);
+          requestBodyText = JSON.stringify(payload, null, 2);
+
+        } else if (activeService === 'plant-advice') {
+          url = '/plant-advice/api/v1/recommend';
+          options.headers['Content-Type'] = 'application/json';
+          const payload = {
+            lat: parseFloat(document.getElementById('plant-advice-lat').value) || 0,
+            lon: parseFloat(document.getElementById('plant-advice-lon').value) || 0
+          };
+          options.body = JSON.stringify(payload);
+          requestBodyText = JSON.stringify(payload, null, 2);
+
+        } else if (activeService === 'plant-planner') {
+          url = '/plant-planner/api/v1/generate_calendar';
+          options.headers['Content-Type'] = 'application/json';
+          const payload = {
+            crop_id: parseInt(document.getElementById('plant-planner-crop-id').value) || 0,
+            start_date_str: document.getElementById('plant-planner-start-date').value,
+            lat: parseFloat(document.getElementById('plant-planner-lat').value) || 0,
+            lon: parseFloat(document.getElementById('plant-planner-lon').value) || 0
+          };
+          options.body = JSON.stringify(payload);
+          requestBodyText = JSON.stringify(payload, null, 2);
+
+        } else if (activeService === 'plant-pathology') {
+          url = '/plant-pathology/v1/predict';
+          const fileInput = document.getElementById('pathology-file');
+          if (!fileInput.files || fileInput.files.length === 0) {
+            throw new Error('Please select/upload an image file first.');
+          }
+          const formData = new FormData();
+          formData.append('file', fileInput.files[0]);
+          options.body = formData;
+          requestBodyText = `[Multipart FormData: Binary Image file "${fileInput.files[0].name}"]`;
+        }
+
+        // Show Request Preview
+        reqCode.innerText = `POST ${url}\nHeaders: {\n  "X-API-Key": "${apiKey ? '•'.repeat(apiKey.length) : 'None'}"\n}\n\nBody:\n${requestBodyText}`;
+
+        // Measure performance timing
+        const t0 = performance.now();
+        const response = await fetch(url, options);
+        const t1 = performance.now();
+        const latency = Math.round(t1 - t0);
+
+        const data = await response.json();
+        
+        // Hide initial placeholders
+        placeholder.style.display = 'none';
+        consoleOutput.style.display = 'block';
+        meta.style.display = 'flex';
+
+        // Update UI
+        statusBadge.className = `status-badge ${response.ok ? 'success' : 'failure'}`;
+        statusBadge.innerText = `${response.status} ${response.statusText}`;
+        timeBadge.innerText = `${latency}ms`;
+        resCode.innerText = JSON.stringify(data, null, 2);
+
+      } catch (err) {
+        placeholder.style.display = 'none';
+        consoleOutput.style.display = 'block';
+        meta.style.display = 'flex';
+
+        statusBadge.className = 'status-badge failure';
+        statusBadge.innerText = 'Error';
+        timeBadge.innerText = '-';
+        resCode.innerText = JSON.stringify({
+          success: false,
+          message: err.message || "Failed to make request"
+        }, null, 2);
+      } finally {
+        button.classList.remove('loading');
+        button.disabled = false;
+      }
+    }
+  </script>
+</body>
+</html>
