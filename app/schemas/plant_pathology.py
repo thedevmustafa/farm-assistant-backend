@@ -1,7 +1,7 @@
 """
-app/features/plant_pathology/schemas.py
-──────────────────────────────────────────
-Pydantic response models for the Plant Pathology (Disease Classification) API.
+app/schemas/plant_pathology.py
+──────────────────────────────
+Pydantic schemas for the Plant Pathology (Disease Classification) API.
 """
 
 from pydantic import BaseModel, Field

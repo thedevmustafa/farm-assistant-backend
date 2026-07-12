@@ -1,50 +1,55 @@
 """
-app/features/daily_ops/logic_engine.py
-────────────────────────────────────────
-Precision agriculture task engine.
-
-Combines deterministic agronomic rule-checking with Groq LLM reasoning
-to produce a context-aware daily farming task list.
-
-Key scalability optimisation:
-  - The Groq client is instantiated once at module load (not per-request).
-  - Gunicorn --preload means this happens once in the master process and
-    is CoW-shared across all worker forks.
+app/services/daily_ops.py
+─────────────────────────
+Farming daily tasks scheduler engine.
+Calculates deterministic rule parameters, pulls weather/soil data, and queries Groq LLM
+for personalized tasks matching the crop growth lifecycle stage.
 """
 
 import json
+import logging
 from datetime import date, datetime
-
+from typing import Dict, List, Any
 from groq import Groq
 
 from app.core.config import get_settings
-from app.core.environment_api import get_soil_map, get_current_weather
+from app.services.environment import get_soil_map, get_current_weather
 
-_settings = get_settings()
-
-# Instantiate Groq client once — shared by all workers via CoW fork
-_groq_client = Groq(api_key=_settings.groq_api_key)
+logger = logging.getLogger("api_gateway")
+_groq_client = None
 
 
-# ── Deterministic Rule Helpers ───────────────────────────────────────────────
+def _get_groq_client() -> Groq:
+    """Lazily instantiates the Groq client."""
+    global _groq_client
+    if _groq_client is None:
+        settings = get_settings()
+        _groq_client = Groq(api_key=settings.groq_api_key)
+    return _groq_client
+
 
 def _days_since(date_str: str) -> int:
     """Return days elapsed since a given YYYY-MM-DD date string."""
-    task_date = datetime.strptime(date_str, "%Y-%m-%d").date()
-    return (date.today() - task_date).days
+    try:
+        task_date = datetime.strptime(date_str, "%Y-%m-%d").date()
+        return (date.today() - task_date).days
+    except ValueError as e:
+        logger.error(f"Date formatting error in days_since('{date_str}'): {e}")
+        return 999
 
 
 def _get_last_events(raw_db_logs: list) -> dict:
     """
-    Returns a mapping of task_type → days_since_last_occurrence.
-    Uses the most recent entry when a type appears multiple times.
+    Returns a mapping of task_type -> days_since_last_occurrence.
     """
     last = {}
     for log in (raw_db_logs or []):
-        task_type = log["task_type"]
-        days = _days_since(log["date"])
-        if task_type not in last or days < last[task_type]:
-            last[task_type] = days
+        task_type = log.get("task_type")
+        date_val = log.get("date")
+        if task_type and date_val:
+            days = _days_since(date_val)
+            if task_type not in last or days < last[task_type]:
+                last[task_type] = days
     return last
 
 
@@ -67,11 +72,11 @@ def _classify_soil(soil: dict) -> str:
 
 def _compute_irrigation_urgency(soil: dict, weather: dict, last_events: dict) -> str:
     """Returns a human-readable urgency string for irrigation."""
-    rain_prob  = weather.get("rain_prob", 0) or 0
-    precip_mm  = weather.get("precipitation_mm", 0) or 0
-    humidity   = weather.get("humidity", 0) or 0
-    sand_pct   = soil.get("sand_pct", 0) or 0
-    clay_pct   = soil.get("clay_pct", 0) or 0
+    rain_prob = weather.get("rain_prob", 0) or 0
+    precip_mm = weather.get("precipitation_mm", 0) or 0
+    humidity = weather.get("humidity", 0) or 0
+    sand_pct = soil.get("sand_pct", 0) or 0
+    clay_pct = soil.get("clay_pct", 0) or 0
     last_irrig = last_events.get("Irrigation", 999)
 
     if rain_prob > 40:
@@ -82,14 +87,25 @@ def _compute_irrigation_urgency(soil: dict, weather: dict, last_events: dict) ->
         return f"BLOCKED: Irrigated only {last_irrig} day(s) ago. Too soon regardless of soil."
 
     score = 0
-    if sand_pct >= 70:   score += 3
-    elif sand_pct >= 50: score += 1
-    if clay_pct >= 40:   score -= 2
-    elif clay_pct >= 25: score -= 1
-    if last_irrig >= 5:  score += 3
-    elif last_irrig >= 3: score += 1
-    if humidity < 40:    score += 1
-    elif humidity > 75:  score -= 1
+    if sand_pct >= 70:
+        score += 3
+    elif sand_pct >= 50:
+        score += 1
+
+    if clay_pct >= 40:
+        score -= 2
+    elif clay_pct >= 25:
+        score -= 1
+
+    if last_irrig >= 5:
+        score += 3
+    elif last_irrig >= 3:
+        score += 1
+
+    if humidity < 40:
+        score += 1
+    elif humidity > 75:
+        score -= 1
 
     if score >= 4:
         return "HIGH: Soil likely dry. Irrigation is strongly recommended today."
@@ -101,7 +117,7 @@ def _compute_irrigation_urgency(soil: dict, weather: dict, last_events: dict) ->
 
 def _compute_spray_block(weather: dict) -> str:
     """Returns a spray status string based on hard rules."""
-    wind   = weather.get("wind_speed", 0) or 0
+    wind = weather.get("wind_speed", 0) or 0
     rain_p = weather.get("rain_prob", 0) or 0
 
     if wind > 15:
@@ -161,38 +177,42 @@ def build_farm_history_summary(raw_db_logs: list) -> str:
     return "\n".join(lines)
 
 
-# ── Master Engine ────────────────────────────────────────────────────────────
+def generate_daily_plan(
+    lat: float,
+    lon: float,
+    crop_state: Dict[str, Any],
+    raw_db_logs: List[Dict[str, Any]],
+) -> Dict[str, Any]:
+    """
+    Main orchestrator: extracts environment metrics, runs deterministic rules,
+    and asks Groq LLM to format a JSON checklist matching constraints.
+    """
+    logger.info(f"Generating daily plan for crop={crop_state.get('name')} at ({lat}, {lon})...")
 
-def run_daily_ops_engine(lat: float, lon: float, crop_state: dict, raw_db_logs: list) -> dict:
-    """
-    Master function: fetches real-time environment data, applies deterministic
-    agronomic rules, then asks the Groq LLM to compose a contextual task list.
-    The LLM is given pre-calculated constraints — it cannot override hard rules.
-    """
-    # 1. Fetch live environment data
+    # 1. Pull current environmental states
     weather = get_current_weather(lat, lon)
-    soil    = get_soil_map(lat, lon)
+    soil = get_soil_map(lat, lon)
 
     if "error" in weather:
-        print(f"⚠ Weather API error: {weather['error']}")
+        logger.warning(f"Weather fetch returned error: {weather['error']}")
         weather = {}
     if "error" in soil:
-        print(f"⚠ Soil API error: {soil['error']}")
+        logger.warning(f"Soil fetch returned error: {soil['error']}")
         soil = {}
 
-    # 2. Deterministic pre-computation
-    crop_name  = crop_state.get("name", "Unknown Crop")
+    crop_name = crop_state.get("name", "Unknown Crop")
     crop_stage = crop_state.get("stage", "Unknown Stage")
 
-    last_events      = _get_last_events(raw_db_logs)
-    history_summary  = build_farm_history_summary(raw_db_logs)
-    soil_label       = _classify_soil(soil)
-    irrig_urgency    = _compute_irrigation_urgency(soil, weather, last_events)
-    spray_status     = _compute_spray_block(weather)
+    # 2. Process deterministic rules
+    last_events = _get_last_events(raw_db_logs)
+    history_summary = build_farm_history_summary(raw_db_logs)
+    soil_label = _classify_soil(soil)
+    irrig_urgency = _compute_irrigation_urgency(soil, weather, last_events)
+    spray_status = _compute_spray_block(weather)
     fertilize_status = _compute_fertilize_status(crop_stage, last_events)
-    maint_blocks     = _compute_maintenance_blocks(last_events, weather)
+    maint_blocks = _compute_maintenance_blocks(last_events, weather)
 
-    # 3. Build prompt
+    # 3. Formulate prompts
     system_prompt = """
 You are the Daily Operations Engine for a precision agriculture system.
 Your job is to generate a REALISTIC, actionable, and highly intelligent daily task plan for a farmer.
@@ -256,12 +276,14 @@ Now generate the daily task list based strictly on the above data and rules.
 If everything is BLOCKED or not urgently needed, simply return an empty tasks list [].
 """
 
-    # 4. Call Groq LLM
+    # 4. Invoke LLM client
     try:
-        chat_completion = _groq_client.chat.completions.create(
+        groq_client = _get_groq_client()
+        logger.info("Sending prompt to Groq (llama-3.1-8b-instant)...")
+        chat_completion = groq_client.chat.completions.create(
             messages=[
                 {"role": "system", "content": system_prompt},
-                {"role": "user",   "content": user_prompt},
+                {"role": "user", "content": user_prompt},
             ],
             model="llama-3.1-8b-instant",
             temperature=0.05,
@@ -269,10 +291,11 @@ If everything is BLOCKED or not urgently needed, simply return an empty tasks li
         )
         content = chat_completion.choices[0].message.content
         if content is None:
-            raise ValueError("Groq API returned an empty response.")
+            raise ValueError("Groq API returned empty response content.")
+
         result = json.loads(content)
 
-        # Safety strip: remove any tasks whose type maps to BLOCKED rules
+        # 5. Safety boundary check: verify AI adhered to blocked constraints
         blocked_types = set()
         if "BLOCKED" in irrig_urgency:
             blocked_types |= {"Irrigation", "General Maintenance"}
@@ -291,20 +314,26 @@ If everything is BLOCKED or not urgently needed, simply return an empty tasks li
         ]
 
         if "daily_summary" not in result:
-            result["daily_summary"] = f"Here is the optimised plan for your {crop_name}."
+            result["daily_summary"] = f"Here is the optimized plan for your {crop_name}."
 
-        # Attach debug context (stripped before returning to client in router)
+        # Keep server log of debug output
+        logger.info(
+            f"Optimized daily plan rules details: "
+            f"Irrigation={irrig_urgency}, Spray={spray_status}, Fertilization={fertilize_status}"
+        )
+
+        # Save private server debug payload for endpoint trace, later stripped in router
         result["_debug"] = {
             "irrigation_rule": irrig_urgency,
-            "spray_rule":      spray_status,
-            "fertilize_rule":  fertilize_status,
-            "soil_label":      soil_label,
-            "weather_live":    weather,
-            "soil_live":       soil,
+            "spray_rule": spray_status,
+            "fertilize_rule": fertilize_status,
+            "soil_label": soil_label,
+            "weather_live": weather,
+            "soil_live": soil,
         }
 
         return result
 
     except Exception as e:
-        print(f"Error calling Groq API: {e}")
+        logger.error(f"Groq daily-plan generation failed: {e}")
         return {"tasks": [], "error": str(e)}

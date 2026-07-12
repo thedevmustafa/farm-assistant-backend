@@ -1,12 +1,13 @@
 """
 app/main.py
-────────────
-Root FastAPI application for the Farming Assistant Unified API Gateway.
-Coordinates lifespans, mounts global middlewares, registers consolidated routers,
-and serves the documentation landing page.
+───────────
+Root entrypoint for the Farm Assistant Unified Modular Monolith.
+Manages application lifespan events, register routers, loads middlewares, and serves the landing page.
 """
 
 import os
+import time
+from datetime import datetime, timezone
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -26,59 +27,64 @@ from app.core.exceptions import (
     general_exception_handler,
 )
 from app.api.router import api_router
+from app.repositories.appwrite import appwrite_repo
+from app.ml.disease_classifier import disease_classifier
 
-# ── Feature Cache Initialisers ───────────────────────────────────────────────
-from app.features.plant_advice.service import load_crops_into_memory as load_advice_cache
-from app.features.plant_planner.service import load_crops_into_memory as load_planner_cache
-from app.features.plant_pathology.service import (
-    load_disease_profiles_into_memory,
-)
-
-# ── Set up logging singleton ──────────────────────────────────────────────────
+# Setup standard logger
 logger = setup_logging()
 
-# ── Lifespan Context Manager ──────────────────────────────────────────────────
+# Track start time for health check uptime computation
+START_TIME = time.time()
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """
-    Startup: Populates Appwrite memory caches for fast, database-free querying.
-    All services inherit the loaded memory spaces via Copy-on-Write forking.
+    Startup: Populates Appwrite memory caches and warms up PyTorch weights to optimize RTT.
     """
-    logger.info("Farming Assistant API Gateway is starting up...")
+    logger.info("Unified Farm Assistant Gateway is starting up...")
 
-    # 1. Warm up Plant Advice Cache
+    # 1. Prime plant advice crops cache
     try:
-        load_advice_cache()
+        appwrite_repo.load_crops_cache()
     except Exception as e:
-        logger.error(f"PlantAdvice cache priming failed: {e}")
+        logger.error(f"Plant Advice cache loading failed: {e}")
 
-    # 2. Warm up Plant Planner Cache
+    # 2. Prime GDD crop planning durations cache
     try:
-        load_planner_cache()
+        appwrite_repo.load_plans_cache()
     except Exception as e:
-        logger.error(f"PlantPlanner cache priming failed: {e}")
+        logger.error(f"Plant Planner cache loading failed: {e}")
 
-    # 3. Warm up Plant Pathology Cache
+    # 3. Prime pathology disease diagnostics cache
     try:
-        load_disease_profiles_into_memory()
+        appwrite_repo.load_disease_profiles_cache()
     except Exception as e:
-        logger.error(f"PlantPathology cache priming failed: {e}")
+        logger.error(f"Plant Pathology cache loading failed: {e}")
 
-    logger.info("Gateway caches fully initialized. Ready for requests.")
+    # 4. Lazy-load/Warm up PyTorch classification model weights
+    try:
+        disease_classifier.load_model()
+    except Exception as e:
+        logger.error(f"PyTorch MobileNetV2 weight initialization failed: {e}")
+
+    logger.info("Application gateway caches fully initialized. Ready for operations.")
     yield
-    logger.info("Gateway shutting down.")
+    logger.info("Unified Farm Assistant Gateway shutting down.")
 
 
-# ── Initialize root application ──────────────────────────────────────────────
+# Init config settings
 settings = get_settings()
 
 app = FastAPI(
-    title="Farming Assistant API Gateway",
-    description="Unified entrypoint for agricultural planning, advice, pathology, and GDD calendars.",
+    title=settings.app_name,
+    description="Unified modular entrypoint for agricultural task planning, recommendation, and pathology.",
     version=settings.version,
     lifespan=lifespan,
+    # Disable OpenAPI public schemas and interactive docs
     docs_url=None,
     redoc_url=None,
+    openapi_url=None,
 )
 
 # ── CORS Middleware ───────────────────────────────────────────────────────────
@@ -94,43 +100,50 @@ app.add_middleware(
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(LoggingMiddleware)
 
-# ── Exception Handlers Registration ───────────────────────────────────────────
+# ── Global Exception Handlers ──────────────────────────────────────────────────
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
 app.add_exception_handler(RequestValidationError, validation_exception_handler)
 app.add_exception_handler(Exception, general_exception_handler)
 
-# ── Mount Static Files and Templates ──────────────────────────────────────────
+# ── Mount Static Assets and HTML Templates ─────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 app.mount("/static", StaticFiles(directory=os.path.join(BASE_DIR, "static")), name="static")
 templates = Jinja2Templates(directory=os.path.join(BASE_DIR, "templates"))
 
-# ── Include Consolidated Business Router ──────────────────────────────────────
+# ── Register Routing Consolidator ──────────────────────────────────────────────
 app.include_router(api_router)
 
 
-# ── Root Gateway Endpoints ───────────────────────────────────────────────────
-
+# ── Root Gateway Landing Page ─────────────────────────────────────────────────
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
 def landing_page(request: Request):
-    """ Gateway landing page rendering the Jinja2 template documentation. """
-    host_header = request.headers.get("host", "localhost:8000")
-    
+    """
+    Gateway dashboard rendering interactive landing documentation.
+    """
+    host_header = request.headers.get("host", f"localhost:{settings.port}")
     return templates.TemplateResponse(
         request=request,
         name="index.html",
         context={
-            "title": "Farm Assistant",
-            "version": "2.0.0",
+            "title": settings.app_name,
+            "version": settings.version,
             "license": "MIT",
             "host": host_header,
         },
     )
 
 
+# ── Health Status Verification ────────────────────────────────────────────────
 @app.get("/health", tags=["System"], summary="Gateway Health Check")
 def health_check():
-    """ Public health status verification (API Key not required). """
+    """
+    Public health status verification (X-API-Key header is NOT required).
+    """
+    uptime_seconds = time.time() - START_TIME
     return {
         "status": "healthy",
-        "version": "1.0.0"
+        "application": settings.app_name,
+        "version": settings.version,
+        "uptime": f"{uptime_seconds:.2f}s",
+        "timestamp": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }

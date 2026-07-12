@@ -1,8 +1,8 @@
 """
-app/features/plant_pathology/constants.py
-──────────────────────────────────────────
-Ordered list of disease class names that maps to the MobileNetV2
-classifier's output indices. Must match the training label encoding exactly.
+app/core/constants.py
+──────────────────────
+Static constants, configuration lookups, and metadata configurations for the unified backend.
+Holds labels such as leaf disease class names to decouple ML/Service layers.
 """
 
 CLASS_NAMES = [

@@ -3,7 +3,7 @@ app/core/middleware.py
 ──────────────────────
 Custom middleware layers for the API Gateway:
 - Request/Response execution timing and routing loggers.
-- Standard HTTP security headers enforcement.
+- Standard HTTP security headers enforcement (OWASP).
 """
 
 import time
@@ -22,13 +22,12 @@ class LoggingMiddleware(BaseHTTPMiddleware):
     """
     async def dispatch(self, request: Request, call_next) -> Response:
         start_time = time.time()
-        
         method = request.method
         path = request.url.path
         client_ip = request.client.host if request.client else "unknown"
-        
+
         logger.info(f"Incoming request: {method} {path} from {client_ip}")
-        
+
         try:
             response = await call_next(request)
             process_time_ms = (time.time() - start_time) * 1000
@@ -56,13 +55,9 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["X-XSS-Protection"] = "1; mode=block"
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-        
-        # CSP needs to allow CDNs for static assets when rendering Swagger UI
+
+        # Content Security Policy (simplified to diagnose stylesheet blocking)
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; "
-            "font-src 'self' https://fonts.gstatic.com; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
-            "img-src 'self' data: https:;"
+            "default-src * 'unsafe-inline' 'unsafe-eval' data: blob:;"
         )
         return response

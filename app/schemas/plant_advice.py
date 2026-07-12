@@ -1,7 +1,7 @@
 """
-app/features/plant_advice/schemas.py
-──────────────────────────────────────
-Pydantic request and response schemas for the Plant Advice (Crop Recommendation) API.
+app/schemas/plant_advice.py
+────────────────────────────
+Pydantic schemas for the Plant Advice (Crop Recommendation) API.
 """
 
 from typing import List, Optional

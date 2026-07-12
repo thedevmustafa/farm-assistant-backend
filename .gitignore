@@ -21,3 +21,9 @@ __pycache__/
 # OS files
 .DS_Store
 Thumbs.db
+
+# Runtime logs
+logs/
+
+# ML model weights (large binaries — tracked separately or via DVC)
+app/ml/model_assets/*.pth

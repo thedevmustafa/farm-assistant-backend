@@ -1,15 +1,17 @@
 """
-app/features/plant_planner/router.py
-──────────────────────────────────────
+app/api/routers/plant_planner.py
+───────────────────────────────
 FastAPI router for the Plant Planner (GDD Crop Calendar) API.
 """
 
+import logging
 from fastapi import APIRouter, HTTPException
 
-from app.core.schemas import StandardResponse
-from app.features.plant_planner.schemas import PlannerRequest, PlantPlannerResponseData
-from app.features.plant_planner.service import generate_crop_calendar
+from app.schemas.common import StandardResponse
+from app.schemas.plant_planner import PlannerRequest, PlantPlannerResponseData
+from app.services.plant_planner import generate_crop_calendar
 
+logger = logging.getLogger("api_gateway")
 router = APIRouter(tags=["Plant Planner"])
 
 
@@ -32,7 +34,7 @@ def run_planner(request: PlannerRequest):
         )
         if "error" in schedule:
             raise HTTPException(status_code=400, detail=schedule["error"])
-            
+
         data = PlantPlannerResponseData(
             ecocrop_id=schedule["ecocrop_id"],
             crop_name=schedule["crop_name"],
@@ -51,4 +53,5 @@ def run_planner(request: PlannerRequest):
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"Error in run_planner endpoint: {e}")
         raise HTTPException(status_code=500, detail=str(e))

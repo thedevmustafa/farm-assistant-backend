@@ -1,7 +1,7 @@
 """
-app/features/plant_planner/schemas.py
-──────────────────────────────────────
-Pydantic request and response schemas for the Plant Planner (GDD Calendar) API.
+app/schemas/plant_planner.py
+────────────────────────────
+Pydantic schemas for the Plant Planner (GDD Calendar) API.
 """
 
 from typing import List

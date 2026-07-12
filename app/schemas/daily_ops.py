@@ -1,14 +1,12 @@
 """
-app/features/daily_ops/schemas.py
-───────────────────────────────────
-Pydantic request and response models for the Daily Ops Task Engine.
+app/schemas/daily_ops.py
+─────────────────────────
+Pydantic schemas for the Daily Ops Engine.
 """
 
 from typing import List
 from pydantic import BaseModel, Field
 
-
-# ── Request Models ───────────────────────────────────────────────────────────
 
 class TaskLog(BaseModel):
     task_type: str = Field(
@@ -41,8 +39,6 @@ class DailyPlanRequest(BaseModel):
         description="List of previously completed tasks",
     )
 
-
-# ── Response Models ──────────────────────────────────────────────────────────
 
 class DailyTask(BaseModel):
     task_type: str = Field(..., examples=["Spraying"])

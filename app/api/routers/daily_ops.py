@@ -1,18 +1,17 @@
 """
-app/features/daily_ops/router.py
-──────────────────────────────────
+app/api/routers/daily_ops.py
+────────────────────────────
 FastAPI router for the Daily Ops Task Engine.
 """
 
+import logging
 from fastapi import APIRouter, HTTPException
 
-from app.core.schemas import StandardResponse
-from app.features.daily_ops.schemas import (
-    DailyPlanRequest,
-    DailyPlanData,
-)
-from app.features.daily_ops.service import generate_daily_plan
+from app.schemas.common import StandardResponse
+from app.schemas.daily_ops import DailyPlanRequest, DailyPlanData
+from app.services.daily_ops import generate_daily_plan
 
+logger = logging.getLogger("api_gateway")
 router = APIRouter(tags=["Daily Ops"])
 
 
@@ -40,11 +39,8 @@ def generate_daily_plan_endpoint(request: DailyPlanRequest):
         if "error" in daily_plan:
             raise HTTPException(status_code=500, detail=daily_plan["error"])
 
-        # Strip debug payload before sending to client
-        debug_info = daily_plan.pop("_debug", None)
-        if debug_info:
-            print(f"--- SERVER LOG: Rules Processed for {crop_state_dict['name']} ---")
-            print(debug_info)
+        # Strip private debug logs before returning to client
+        daily_plan.pop("_debug", None)
 
         data = DailyPlanData(
             daily_summary=daily_plan.get("daily_summary", "Here is your plan for the day."),
@@ -59,4 +55,5 @@ def generate_daily_plan_endpoint(request: DailyPlanRequest):
     except HTTPException:
         raise
     except Exception as e:
+        logger.error(f"Error in generate_daily_plan endpoint: {e}")
         raise HTTPException(status_code=500, detail=str(e))

@@ -1,15 +1,17 @@
 """
-app/features/plant_pathology/router.py
-────────────────────────────────────────
+app/api/routers/plant_pathology.py
+──────────────────────────────────
 FastAPI router for the Plant Pathology (Leaf Disease Classification) API.
 """
 
+import logging
 from fastapi import APIRouter, UploadFile, File, HTTPException
 
-from app.core.schemas import StandardResponse
-from app.features.plant_pathology.schemas import PathologyResponseData
-from app.features.plant_pathology.service import predict_leaf_disease
+from app.schemas.common import StandardResponse
+from app.schemas.plant_pathology import PathologyResponseData
+from app.services.plant_pathology import predict_leaf_disease
 
+logger = logging.getLogger("api_gateway")
 router = APIRouter(tags=["Plant Pathology"])
 
 
@@ -26,12 +28,13 @@ async def predict(
     diagnosis including symptoms, severity, and treatment options.
     """
     if not file.content_type or not file.content_type.startswith("image/"):
+        logger.warning(f"Pathology prediction rejected: file content type '{file.content_type}' is invalid.")
         raise HTTPException(status_code=400, detail="Uploaded file must be an image.")
 
     try:
         contents = await file.read()
         result = predict_leaf_disease(contents)
-        
+
         data = PathologyResponseData(
             prediction=result["prediction"],
             diagnosis=result["diagnosis"],
@@ -46,4 +49,5 @@ async def predict(
     except ValueError as ve:
         raise HTTPException(status_code=400, detail=str(ve))
     except Exception as e:
+        logger.error(f"Error in predict endpoint: {e}")
         raise HTTPException(status_code=500, detail=f"Prediction error: {str(e)}")
